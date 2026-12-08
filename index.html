@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FOUR Chatbot Widget — UVM</title>
+
+<!--
+  ============================================================
+  UVM FOUR — Website Chatbot Widget
+  ============================================================
+  HOW TO ADD TO DRUPAL:
+  1. In Drupal, go to Structure → Block Layout → Add Custom Block
+  2. Set text format to "Full HTML"
+  3. Paste the <style>, widget HTML, and <script> blocks into
+     the block body (everything between the DRUPAL PASTE markers)
+  4. Place the block in the "Page Bottom" region
+  5. Replace SHAREPOINT_URL below with your Power Automate
+     HTTP trigger URL (see setup guide for instructions)
+  ============================================================
+-->
+
+<style>
+/* ---- Reset & Variables ---- */
+#four-chat-widget * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+:root {
+  --four-green:  #1B6048;
+  --four-dark:   #0e3429;
+  --four-gold:   #FFC72C;
+  --four-light:  #E6F0EB;
+  --four-white:  #ffffff;
+  --four-gray:   #f4f4f4;
+  --four-text:   #222222;
+  --four-radius: 16px;
+}
+
+/* ---- Bubble ---- */
+#four-bubble {
+  position: fixed;
+  bottom: 28px;
+  right: 28px;
+  background: var(--four-green);
+  color: white;
+  border-radius: 50px;
+  padding: 14px 22px 14px 18px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.25);
+  z-index: 9999;
+  transition: transform 0.2s, box-shadow 0.2s;
+  border: 3px solid var(--four-gold);
+  user-select: none;
+}
+#four-bubble:hover { transform: scale(1.05); box-shadow: 0 6px 24px rgba(0,0,0,0.3); }
+#four-bubble-icon { font-size: 22px; line-height: 1; }
+#four-bubble-label { font-size: 15px; font-weight: 700; letter-spacing: 0.3px; }
+
+/* ---- Panel ---- */
+#four-panel {
+  position: fixed;
+  bottom: 100px;
+  right: 28px;
+  width: 370px;
+  max-height: 580px;
+  background: white;
+  border-radius: var(--four-radius);
+  box-shadow: 0 8px 40px rgba(0,0,0,0.22);
+  z-index: 9998;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  border: 2px solid var(--four-green);
+}
+#four-panel.four-open {
+  display: flex;
+  animation: fourSlideUp 0.25s ease;
+}
+@keyframes fourSlideUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ---- Header ---- */
+#four-header {
+  background: var(--four-dark);
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 3px solid var(--four-gold);
+  flex-shrink: 0;
+}
+#four-header-avatar {
+  width: 38px; height: 38px;
+  background: var(--four-gold);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; flex-shrink: 0;
+}
+#four-header-info { flex: 1; }
+#four-header-name { color: white; font-weight: 700; font-size: 15px; }
+#four-header-status { color: var(--four-gold); font-size: 12px; margin-top: 1px; }
+#four-close {
+  background: none; border: none; color: rgba(255,255,255,0.7);
+  font-size: 22px; cursor: pointer; line-height: 1; padding: 4px;
+  border-radius: 4px; transition: color 0.15s;
+}
+#four-close:hover { color: white; }
+
+/* ---- Messages ---- */
+#four-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #fafafa;
+}
+#four-messages::-webkit-scrollbar { width: 4px; }
+#four-messages::-webkit-scrollbar-thumb { background: #ccc; border-radius: 4px; }
+
+.four-msg {
+  max-width: 85%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  animation: fourFadeIn 0.2s ease;
+}
+@keyframes fourFadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.four-msg-bot {
+  background: var(--four-light);
+  color: var(--four-text);
+  border-bottom-left-radius: 4px;
+  align-self: flex-start;
+  border-left: 3px solid var(--four-green);
+}
+.four-msg-user {
+  background: var(--four-green);
+  color: white;
+  border-bottom-right-radius: 4px;
+  align-self: flex-end;
+}
+
+.four-typing {
+  display: flex; gap: 5px; padding: 10px 14px;
+  background: var(--four-light); border-radius: 14px; border-bottom-left-radius: 4px;
+  align-self: flex-start; border-left: 3px solid var(--four-green);
+}
+.four-typing span {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--four-green); animation: fourDot 1.2s infinite;
+}
+.four-typing span:nth-child(2) { animation-delay: 0.2s; }
+.four-typing span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes fourDot { 0%,60%,100% { transform: none; opacity:0.4; } 30% { transform: translateY(-5px); opacity:1; } }
+
+/* ---- Buttons ---- */
+#four-buttons {
+  padding: 10px 14px 14px;
+  display: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: white;
+  border-top: 1px solid #eee;
+  flex-shrink: 0;
+}
+.four-btn {
+  background: white;
+  color: var(--four-green);
+  border: 2px solid var(--four-green);
+  border-radius: 20px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.four-btn:hover { background: var(--four-green); color: white; }
+.four-btn.gold { border-color: var(--four-gold); color: #7a5000; background: #fffbe6; }
+.four-btn.gold:hover { background: var(--four-gold); color: var(--four-dark); }
+
+/* ---- Form ---- */
+#four-form { display: none; padding: 12px 14px 14px; background: white; border-top: 1px solid #eee; flex-shrink: 0; }
+#four-form input, #four-form select, #four-form textarea {
+  width: 100%; margin-bottom: 8px; padding: 8px 10px;
+  border: 1.5px solid #ccc; border-radius: 8px; font-size: 13px;
+  outline: none; transition: border-color 0.15s;
+}
+#four-form input:focus, #four-form select:focus, #four-form textarea:focus { border-color: var(--four-green); }
+#four-form textarea { height: 60px; resize: none; }
+#four-form-submit {
+  width: 100%; padding: 10px; background: var(--four-green); color: white;
+  border: none; border-radius: 8px; font-size: 14px; font-weight: 700;
+  cursor: pointer; transition: background 0.15s; margin-top: 2px;
+}
+#four-form-submit:hover { background: var(--four-dark); }
+#four-form-note { font-size: 11px; color: #888; text-align: center; margin-top: 6px; }
+
+/* ---- Mobile ---- */
+@media (max-width: 420px) {
+  #four-panel { width: calc(100vw - 20px); right: 10px; bottom: 90px; }
+  #four-bubble { right: 14px; bottom: 14px; }
+}
+
+/* ---- Preview page background (remove for Drupal) ---- */
+body { background: #f0f0f0; min-height: 100vh; }
+</style>
+
+<!-- ===== PASTE INTO DRUPAL: start here ===== -->
+
+<div id="four-chat-widget">
+
+  <!-- Bubble -->
+  <div id="four-bubble" onclick="fourToggle()">
+    <span id="four-bubble-icon">🌿</span>
+    <span id="four-bubble-label">Ask FOUR</span>
+  </div>
+
+  <!-- Panel -->
+  <div id="four-panel">
+
+    <!-- Header -->
+    <div id="four-header">
+      <div id="four-header-avatar">🌿</div>
+      <div id="four-header-info">
+        <div id="four-header-name">Scout — FOUR Assistant</div>
+        <div id="four-header-status">✦ UVM Fellowships & Research</div>
+      </div>
+      <button id="four-close" onclick="fourToggle()">×</button>
+    </div>
+
+    <!-- Messages -->
+    <div id="four-messages"></div>
+
+    <!-- Quick-reply buttons -->
+    <div id="four-buttons"></div>
+
+    <!-- Data collection form -->
+    <div id="four-form">
+      <input  id="ff-fname"    type="text"   placeholder="First Name *" />
+      <input  id="ff-lname"    type="text"   placeholder="Last Name *" />
+      <input  id="ff-email"    type="email"  placeholder="UVM Email (netid@uvm.edu) *" />
+      <select id="ff-college">
+        <option value="">College / School *</option>
+        <option>CAS – College of Arts & Sciences</option>
+        <option>CALS – College of Agriculture & Life Sciences</option>
+        <option>CEMS – College of Engineering & Mathematical Sciences</option>
+        <option>CESS – College of Education & Social Services</option>
+        <option>CNHS – College of Nursing & Health Sciences</option>
+        <option>Grossman School of Business</option>
+        <option>Larner College of Medicine</option>
+        <option>Rubenstein School of Environment & Natural Resources</option>
+        <option>Patrick Leahy Honors College</option>
+        <option>Other / Not sure</option>
+      </select>
+      <input  id="ff-major"    type="text"   placeholder="Major(s)" />
+      <select id="ff-year">
+        <option value="">Year *</option>
+        <option>1st Year</option>
+        <option>Sophomore</option>
+        <option>Junior</option>
+        <option>Senior</option>
+        <option>Alumni</option>
+      </select>
+      <select id="ff-interest">
+        <option value="">Primary Interest *</option>
+        <option>Fellowships & Scholarships</option>
+        <option>Undergraduate Research</option>
+        <option>Research Funding (Mini Grant / SURF)</option>
+        <option>Study / Research Abroad</option>
+        <option>Student Research Conference</option>
+        <option>All of the above!</option>
+      </select>
+      <textarea id="ff-question" placeholder="Any specific question or message? (optional)"></textarea>
+      <button id="four-form-submit" onclick="fourSubmit()">Join the FOUR Mailing List ✦</button>
+      <div id="four-form-note">Your info goes directly to the FOUR team. We never share it.</div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function() {
+
+  // =============================================
+  //  CONFIGURATION — edit these two lines only
+  // =============================================
+  var BOT_NAME       = "Scout";
+  var SHAREPOINT_URL = "YOUR_POWER_AUTOMATE_URL_HERE";
+  // =============================================
+
+  var msgs   = document.getElementById('four-messages');
+  var btns   = document.getElementById('four-buttons');
+  var form   = document.getElementById('four-form');
+  var panel  = document.getElementById('four-panel');
+  var isOpen = false;
+  var userData = { interest: '', year: '' };
+
+  // ---- Toggle (animation re-triggers via class swap) ----
+  window.fourToggle = function() {
+    isOpen = !isOpen;
+    if (isOpen) {
+      panel.classList.add('four-open');
+      if (msgs.children.length === 0) fourStart();
+    } else {
+      panel.classList.remove('four-open');
+    }
+  };
+
+  // ---- Start conversation ----
+  function fourStart() {
+    botSay("Hi! I'm " + BOT_NAME + " 🌿, your guide to the UVM FOUR Office — Fellowships, Opportunities, & Undergraduate Research.", function() {
+      botSay("I can answer your questions, help you find the right fellowship, and add you to our mailing list so you never miss an opportunity. Who are you?", function() {
+        showBtns([
+          { label: "🎓 Current UVM Student", fn: function() { userSay("Current UVM Student"); stateStudent(); } },
+          { label: "🔭 Prospective Student",  fn: function() { userSay("Prospective Student");  stateProspective(); } },
+          { label: "🏅 UVM Alumni",            fn: function() { userSay("UVM Alumni");            stateAlumni(); } },
+          { label: "👩‍🏫 Faculty / Staff",       fn: function() { userSay("Faculty / Staff");      stateFaculty(); } },
+        ]);
+      });
+    });
+  }
+
+  // ---- States ----
+  function stateStudent() {
+    botSay("Great! What brings you to FOUR today?", function() {
+      showBtns([
+        { label: "🏆 Fellowships & Scholarships",  fn: function() { userSay("Fellowships"); userData.interest="Fellowships"; stateFellowships(); } },
+        { label: "🔬 Undergraduate Research",       fn: function() { userSay("Research");    userData.interest="Research";    stateResearch(); } },
+        { label: "💰 Funding My Research",           fn: function() { userSay("Funding");     userData.interest="Funding";     stateFunding(); } },
+        { label: "🎤 Student Research Conference",   fn: function() { userSay("SRC");         userData.interest="SRC";         stateSRC(); } },
+        { label: "✨ Which fellowship suits me?",    fn: function() { userSay("Fellowship quiz"); stateQuiz1(); } },
+        { label: "📬 Join the FOUR Mailing List",   fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+      ]);
+    });
+  }
+
+  function stateProspective() {
+    botSay("Welcome! FOUR is open to ALL UVM undergraduates — any major, any year, any GPA. No prior experience needed.", function() {
+      botSay("Here's a quick overview: FOUR helps you explore undergraduate research, apply for nationally competitive fellowships like Fulbright, Goldwater, Truman & Udall, and access funding to support your projects.", function() {
+        showBtns([
+          { label: "🏆 What fellowships exist?",  fn: function() { userSay("Tell me about fellowships"); stateFellowships(); } },
+          { label: "🔬 What is research at UVM?", fn: function() { userSay("Tell me about research");    stateResearch(); } },
+          { label: "📬 Stay in touch with FOUR",  fn: function() { userSay("Join mailing list");         stateMailingList(); } },
+        ]);
+      });
+    });
+  }
+
+  function stateAlumni() {
+    botSay("Welcome back, Catamount! 🐾 FOUR supports alumni too — especially with nationally competitive fellowship applications. You're still eligible for programs like the Fulbright U.S. Student Program.", function() {
+      showBtns([
+        { label: "🌍 Fulbright for Alumni",     fn: function() { userSay("Fulbright for alumni"); stateFulbright(); } },
+        { label: "📬 Stay connected with FOUR", fn: function() { userSay("Join mailing list");    stateMailingList(); } },
+        { label: "✉️ Contact the FOUR team",    fn: function() { userSay("Contact FOUR");         stateContact(); } },
+      ]);
+    });
+  }
+
+  function stateFaculty() {
+    botSay("Thanks for stopping by! FOUR collaborates with faculty across every college to connect undergraduates with research opportunities. We also help faculty identify funding for student researchers.", function() {
+      botSay("Some of our campus partners include the Career Center, Office of International Education, Undergraduate Writing Center, Pre-Health Enhancement Program (PEP), and many more.", function() {
+        showBtns([
+          { label: "📬 Connect with FOUR",       fn: function() { userSay("Connect with FOUR"); stateContact(); } },
+          { label: "🔬 Student research funding", fn: function() { userSay("Funding info");     stateFunding(); } },
+        ]);
+      });
+    });
+  }
+
+  // ---- Fellowships ----
+  function stateFellowships() {
+    botSay("FOUR supports the 'Fab FOUR' fellowships — nationally competitive awards open to ALL majors:", function() {
+      showBtns([
+        { label: "🌍 Fulbright",                  fn: function() { userSay("Fulbright");        stateFulbright(); } },
+        { label: "🔬 Goldwater",                   fn: function() { userSay("Goldwater");        stateGoldwater(); } },
+        { label: "🏛️ Truman",                      fn: function() { userSay("Truman");           stateTruman(); } },
+        { label: "🌿 Udall",                        fn: function() { userSay("Udall");            stateUdall(); } },
+        { label: "✨ Which is right for me?",      fn: function() { userSay("Fellowship quiz");  stateQuiz1(); } },
+        { label: "📬 Join mailing list",            fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+      ]);
+    });
+  }
+
+  function stateFulbright() {
+    botSay("🌍 Fulbright has TWO programs FOUR advises on:\n\n• Fulbright U.S. Student Program — for graduating seniors & alumni to teach English, conduct research, or study in 140+ countries.\n\n• Fulbright UK Summer Institutes — for 1st & 2nd year students to take specialty courses at UK universities (fully funded!).", function() {
+      botSay("Applications open about 12 months before the deadline. Start talking to FOUR early!", function() {
+        showBtns([
+          { label: "← Back to Fellowships",    fn: function() { userSay("Back"); stateFellowships(); } },
+          { label: "📬 Get updates from FOUR", fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+        ]);
+      });
+    });
+  }
+
+  function stateGoldwater() {
+    botSay("🔬 Barry Goldwater Scholarship — for sophomore & junior STEM students planning research-dedicated careers. It's one of the most prestigious STEM scholarships in the country.\n\nFOUR nominates candidates from UVM each year. You should start advising in your sophomore year or earlier.", function() {
+      showBtns([
+        { label: "← Back to Fellowships",    fn: function() { userSay("Back"); stateFellowships(); } },
+        { label: "📬 Get updates from FOUR", fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+      ]);
+    });
+  }
+
+  function stateTruman() {
+    botSay("🏛️ Harry S. Truman Scholarship — for juniors with exceptional leadership track records and a clear commitment to public service careers. Awards $30,000 toward graduate school plus D.C.-based internship opportunities.\n\nIf you're passionate about government, policy, or public service, this one's for you.", function() {
+      showBtns([
+        { label: "← Back to Fellowships",    fn: function() { userSay("Back"); stateFellowships(); } },
+        { label: "📬 Get updates from FOUR", fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+      ]);
+    });
+  }
+
+  function stateUdall() {
+    botSay("🌿 Udall Scholarship — for sophomore & junior students building careers in environmental policy, sustainability, Tribal Public Policy, or Native health care.\n\nIf protecting the planet or supporting Indigenous communities is your calling, the Udall was made for you.", function() {
+      showBtns([
+        { label: "← Back to Fellowships",    fn: function() { userSay("Back"); stateFellowships(); } },
+        { label: "📬 Get updates from FOUR", fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+      ]);
+    });
+  }
+
+  // ---- Research ----
+  function stateResearch() {
+    botSay("Undergraduate research at UVM is student-driven exploration that makes a real contribution to your field — in ANY discipline. Science, humanities, arts, social science, engineering — all of it counts.", function() {
+      botSay("What would you like to know?", function() {
+        showBtns([
+          { label: "🚀 How do I get started?",      fn: function() { userSay("Getting started"); stateResearchStart(); } },
+          { label: "👩‍🔬 Finding a faculty mentor",  fn: function() { userSay("Faculty mentor");   stateResearchFaculty(); } },
+          { label: "💰 Research funding",            fn: function() { userSay("Funding");          stateFunding(); } },
+          { label: "🎤 Student Research Conference", fn: function() { userSay("SRC");              stateSRC(); } },
+          { label: "📬 Join mailing list",           fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+        ]);
+      });
+    });
+  }
+
+  function stateResearchStart() {
+    botSay("Here's how to get started with undergraduate research at UVM:\n\n1️⃣ Explore your interests — attend departmental talks or seminars.\n2️⃣ Browse faculty profiles on your department's website.\n3️⃣ Reach out with a thoughtful email (FOUR can help you write it!).\n4️⃣ Visit FOUR during drop-in hours for personalized advising.\n\nYou can commit as few as 5–10 hours per week — just be upfront with your mentor about your schedule.", function() {
+      showBtns([
+        { label: "✉️ Tips for emailing faculty", fn: function() { userSay("Email tips");     stateResearchFaculty(); } },
+        { label: "← Back",                        fn: function() { userSay("Back");           stateResearch(); } },
+        { label: "📬 Join mailing list",           fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+      ]);
+    });
+  }
+
+  function stateResearchFaculty() {
+    botSay("✅ DO when emailing faculty:\n• Mention their specific research by name\n• Show how your interests connect to their work\n• Ask to meet (office hours work great!)\n• Follow up politely if you don't hear back\n\n❌ DON'T:\n• Open with 'Do you have openings in your lab?'\n• Lead with 'I need research experience'\n• Ask faculty to reply ASAP\n\nFOUR can help you craft that perfect first email!", function() {
+      showBtns([
+        { label: "← Back to Research", fn: function() { userSay("Back");           stateResearch(); } },
+        { label: "📬 Join mailing list", fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+      ]);
+    });
+  }
+
+  // ---- Funding ----
+  function stateFunding() {
+    botSay("💰 FOUR offers several funding programs for undergraduate researchers:", function() {
+      showBtns([
+        { label: "💵 Mini Grants (~$500)",          fn: function() { userSay("Mini Grants");    stateMiniGrant(); } },
+        { label: "✈️ Travel / Presentation Awards",  fn: function() { userSay("Travel Awards"); stateTravel(); } },
+        { label: "☀️ SURF ($4,500 stipend)",         fn: function() { userSay("SURF");          stateSURF(); } },
+        { label: "🏆 PLHC Awards",                   fn: function() { userSay("PLHC Awards");   statePLHC(); } },
+        { label: "📬 Join mailing list",             fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+      ]);
+    });
+  }
+
+  function stateMiniGrant() {
+    botSay("💵 Mini Grants are small awards (~$500 average) for research expenses — not personal expenses or stipends.\n\nApplications accepted on a rolling basis, July 1 through late March (or until funds run out). You must submit ALL parts of your application for review to begin.", function() {
+      showBtns([
+        { label: "← Back to Funding",             fn: function() { userSay("Back");            stateFunding(); } },
+        { label: "📬 Get notified when apps open", fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+      ]);
+    });
+  }
+
+  function stateTravel() {
+    botSay("✈️ Travel / Presentation Awards help cover costs for presenting research at conferences.\n\n• Domestic: avg. $700\n• International: avg. $1,100\n\nYou must have an accepted presentation/paper to apply. Eligible expenses: registration, transport, lodging, food, and presentation costs.", function() {
+      showBtns([
+        { label: "← Back to Funding", fn: function() { userSay("Back");            stateFunding(); } },
+        { label: "📬 Join mailing list", fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+      ]);
+    });
+  }
+
+  function stateSURF() {
+    botSay("☀️ SURF (Summer Undergraduate Research Fellowship) is FOUR's flagship summer award.\n\n• $4,500 personal stipend + up to $500 for research expenses\n• Work full-time on a faculty-mentored research project\n• One application covers most FOUR summer programs\n• Applications open in spring\n\nMake research your summer job!", function() {
+      showBtns([
+        { label: "← Back to Funding",              fn: function() { userSay("Back");            stateFunding(); } },
+        { label: "📬 Get notified when SURF opens", fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+      ]);
+    });
+  }
+
+  function statePLHC() {
+    botSay("🏆 PLHC Awards are for exceptional opportunities — specifically targeted at 1st-year and sophomore students. These awards fund standout experiences that may not fit other funding categories.\n\nTalk to a FOUR advisor to see if your opportunity qualifies!", function() {
+      showBtns([
+        { label: "← Back to Funding",   fn: function() { userSay("Back");            stateFunding(); } },
+        { label: "✉️ Contact FOUR",      fn: function() { userSay("Contact FOUR");    stateContact(); } },
+        { label: "📬 Join mailing list", fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+      ]);
+    });
+  }
+
+  // ---- SRC ----
+  function stateSRC() {
+    botSay("🎤 The Student Research Conference (SRC) is UVM's annual celebration of undergraduate research, held every April during Research Week.\n\n• 2026: 463 presenters, 155 faculty mentors\n• Present posters, oral talks, or creative work\n• Open to all disciplines\n• Great for your academic CV and fellowship applications\n\nFOUR supports students in preparing and presenting.", function() {
+      showBtns([
+        { label: "📬 Get SRC updates", fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+        { label: "← Main menu",        fn: function() { userSay("Back");              stateStudent(); } },
+      ]);
+    });
+  }
+
+  // ---- Fellowship Quiz ----
+  function stateQuiz1() {
+    botSay("Let's find the right fellowship for you! Just 2 quick questions. First — what's your current year?", function() {
+      showBtns([
+        { label: "1st Year",      fn: function() { userSay("1st Year");  userData.year="1"; stateQuiz2(); } },
+        { label: "Sophomore",     fn: function() { userSay("Sophomore"); userData.year="2"; stateQuiz2(); } },
+        { label: "Junior",        fn: function() { userSay("Junior");    userData.year="3"; stateQuiz2(); } },
+        { label: "Senior / Grad", fn: function() { userSay("Senior");    userData.year="4"; stateQuiz2(); } },
+      ]);
+    });
+  }
+
+  function stateQuiz2() {
+    botSay("What best describes your focus or passion?", function() {
+      showBtns([
+        { label: "🔬 STEM / Science Research",     fn: function() { userSay("STEM");          stateQuizResult("STEM"); } },
+        { label: "🏛️ Public Service / Leadership",  fn: function() { userSay("Public Service"); stateQuizResult("POLICY"); } },
+        { label: "🌿 Environment / Sustainability",  fn: function() { userSay("Environment");   stateQuizResult("ENV"); } },
+        { label: "🌍 Study or Teach Abroad",         fn: function() { userSay("Study Abroad");  stateQuizResult("ABROAD"); } },
+        { label: "🤷 Not sure yet",                  fn: function() { userSay("Not sure");      stateQuizResult("UNSURE"); } },
+      ]);
+    });
+  }
+
+  function stateQuizResult(focus) {
+    var yr  = userData.year;
+    var rec = "";
+
+    if (focus === "STEM") {
+      rec = (yr === "2" || yr === "3")
+        ? "🔬 You're a great fit for the Barry Goldwater Scholarship — one of the most prestigious STEM awards in the country for sophomores & juniors building toward research careers."
+        : "🔬 Start building your research record now for the Goldwater Scholarship (for sophomores & juniors). FOUR advisors can help you plan your path.";
+    } else if (focus === "POLICY") {
+      rec = yr === "3"
+        ? "🏛️ You sound like a Truman Scholar! The Harry S. Truman Scholarship is for juniors with leadership experience and clear public service goals — it awards $30,000 toward graduate school."
+        : yr === "4"
+        ? "🌍 Look into the Fulbright U.S. Student Program — it funds seniors and alumni to teach, research, or study abroad in 140+ countries. It's a great fit for public-service focused students too."
+        : "🏛️ You're building toward the Truman Scholarship (for juniors). Start getting leadership experience now and visit FOUR to plan your path.";
+    } else if (focus === "ENV") {
+      rec = (yr === "2" || yr === "3")
+        ? "🌿 The Udall Scholarship is made for you! It recognizes sophomores & juniors focused on the environment, Tribal Public Policy, or Native health care."
+        : yr === "1"
+        ? "🌿 Keep building your environmental work — the Udall Scholarship is for sophomores & juniors, so you have time to prepare. Visit FOUR to start planning!"
+        : "🌿 Look into the Fulbright U.S. Student Program for research or teaching abroad. FOUR can help you find the best environmental fellowship fit.";
+    } else if (focus === "ABROAD") {
+      rec = (yr === "1" || yr === "2")
+        ? "🌍 The Fulbright UK Summer Institutes are perfect for you — they fund 1st & 2nd year students to take specialty courses at UK universities. Fully paid!"
+        : "🌍 The Fulbright U.S. Student Program is your best bet — it funds seniors and alumni to teach, research, or study in 140+ countries. Start advising NOW.";
+    } else {
+      rec = "No worries! That's exactly what FOUR is here for. Drop by during our advising hours (Mon–Thu, no appointment needed) and we'll help you figure out the best path for your interests and goals.";
+    }
+
+    botSay("Based on your answers: " + rec, function() {
+      botSay("Want to stay in the loop on deadlines, workshops, and opportunities? Join the FOUR mailing list!", function() {
+        showBtns([
+          { label: "📬 Yes, join mailing list!", fn: function() { userSay("Join mailing list"); stateMailingList(); }, gold: true },
+          { label: "← Explore more",             fn: function() { userSay("Explore more");     stateStudent(); } },
+        ]);
+      });
+    });
+  }
+
+  // ---- Contact ----
+  function stateContact() {
+    botSay("Here's how to reach FOUR:\n\n📍 University Heights South, Suite 009\n📧 four@uvm.edu\n📞 (802) 656-4658\n🌐 uvm.edu/honorscollege/four\n📸 @uvmfour on Instagram\n\nDrop-in hours: Mon–Thu (no appointment needed) | Fri by appointment", function() {
+      showBtns([
+        { label: "📬 Join mailing list", fn: function() { userSay("Join mailing list"); stateMailingList(); } },
+        { label: "← Main menu",          fn: function() { userSay("Back");              stateStudent(); } },
+      ]);
+    });
+  }
+
+  // ---- Mailing List Form ----
+  function stateMailingList() {
+    botSay("Awesome! Fill in your info below and we'll add you to the FOUR mailing list. You'll get updates on deadlines, funding, workshops, and more! 🌿", function() {
+      hideBtns();
+      form.style.display = 'block';
+      scrollDown();
+    });
+  }
+
+  // ---- Submit ----
+  window.fourSubmit = function() {
+    var fname    = document.getElementById('ff-fname').value.trim();
+    var lname    = document.getElementById('ff-lname').value.trim();
+    var email    = document.getElementById('ff-email').value.trim();
+    var college  = document.getElementById('ff-college').value;
+    var major    = document.getElementById('ff-major').value.trim();
+    var year     = document.getElementById('ff-year').value;
+    var interest = document.getElementById('ff-interest').value;
+    var question = document.getElementById('ff-question').value.trim();
+
+    if (!fname || !lname || !email || !college || !year || !interest) {
+      alert("Please fill in all required fields (*).");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      alert("Please enter a valid email address.");
+      return;
+    }
+
+    var btn = document.getElementById('four-form-submit');
+    btn.textContent = "Submitting…";
+    btn.disabled = true;
+
+    var payload = {
+      timestamp:   new Date().toISOString(),
+      firstName:   fname,
+      lastName:    lname,
+      email:       email,
+      college:     college,
+      major:       major,
+      year:        year,
+      interest:    interest,
+      question:    question,
+      source:      "FOUR Website Chatbot"
+    };
+
+    // Send to SharePoint Excel via Power Automate
+    if (SHAREPOINT_URL && SHAREPOINT_URL !== "YOUR_POWER_AUTOMATE_URL_HERE") {
+      fetch(SHAREPOINT_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).catch(function() {});
+    }
+
+    form.style.display = 'none';
+    botSay("You're in, " + fname + "! 🎉 Welcome to the FOUR community.", function() {
+      botSay("We'll send you updates on fellowships, funding, workshops, and more. In the meantime:\n\n🌐 uvm.edu/honorscollege/four\n📸 @uvmfour on Instagram\n📧 four@uvm.edu\n\nDrop by anytime — Mon–Thu, no appointment needed!", function() {
+        hideBtns();
+        scrollDown();
+      });
+    });
+  };
+
+  // ---- Helpers ----
+  function botSay(text, cb) {
+    var typing = document.createElement('div');
+    typing.className = 'four-typing';
+    typing.innerHTML = '<span></span><span></span><span></span>';
+    msgs.appendChild(typing);
+    scrollDown();
+    var delay = Math.min(600 + text.length * 12, 1800);
+    setTimeout(function() {
+      if (typing.parentNode) msgs.removeChild(typing);
+      var el = document.createElement('div');
+      el.className = 'four-msg four-msg-bot';
+      el.style.whiteSpace = 'pre-line';
+      el.textContent = text;
+      msgs.appendChild(el);
+      scrollDown();
+      if (cb) setTimeout(cb, 150);
+    }, delay);
+  }
+
+  function userSay(text) {
+    hideBtns();
+    var el = document.createElement('div');
+    el.className = 'four-msg four-msg-user';
+    el.textContent = text;
+    msgs.appendChild(el);
+    scrollDown();
+  }
+
+  function showBtns(items) {
+    btns.innerHTML = '';
+    items.forEach(function(item) {
+      var b = document.createElement('button');
+      b.className = 'four-btn' + (item.gold ? ' gold' : '');
+      b.textContent = item.label;
+      b.onclick = item.fn;
+      btns.appendChild(b);
+    });
+    btns.style.display = 'flex';
+    form.style.display = 'none';
+  }
+
+  function hideBtns() {
+    btns.style.display = 'none';
+    btns.innerHTML = '';
+  }
+
+  function scrollDown() {
+    setTimeout(function() { msgs.scrollTop = msgs.scrollHeight; }, 50);
+  }
+
+})();
+</script>
+
+<!-- ===== END OF DRUPAL PASTE ===== -->
+
+</body>
+</html>
